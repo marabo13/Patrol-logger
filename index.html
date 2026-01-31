@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>DCoJ Patrol Logger</title>
+
+<style>
+  :root{
+    --bg:#0b0214; --panel:rgba(255,255,255,.06); --panel2:rgba(255,255,255,.04);
+    --border:rgba(255,255,255,.15); --text:#f7f2ff; --muted:#cdb7ff;
+    --good:#2ecc71; --bad:#e74c3c; --shadow:0 18px 60px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--text);
+    min-height:100vh;display:flex;justify-content:center;padding:24px}
+  .wrap{width:100%;max-width:980px;display:grid;grid-template-columns:1.05fr .95fr;gap:14px}
+  @media(max-width:980px){.wrap{grid-template-columns:1fr}}
+  .card{border:1px solid var(--border);background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
+  .head{padding:14px;border-bottom:1px solid rgba(255,255,255,.1);display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .head h2{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.3px}
+  .body{padding:14px}
+  label{display:block;margin:10px 0 6px;color:var(--muted);font-size:12px}
+  input,select,textarea{width:100%;padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.16);
+    background:#0b0114;color:var(--text)}
+  textarea{min-height:120px;resize:vertical}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+  .btnRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  @media(max-width:520px){.btnRow{grid-template-columns:1fr}}
+  .btn{padding:16px;border-radius:14px;border:none;font-weight:900;cursor:pointer;transition:transform .06s,opacity .2s}
+  .btn:active{transform:translateY(1px)} .btn:disabled{opacity:.55;cursor:not-allowed}
+  .start{background:linear-gradient(135deg,var(--good),#1e8f4f);color:#061a10}
+  .end{background:linear-gradient(135deg,var(--bad),#b53024);color:#220000}
+  .ghost{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:var(--text)}
+  .hint{margin-top:10px;color:var(--muted);font-size:13px;min-height:18px}
+  .output{min-height:360px;font-family:monospace;font-size:12px;line-height:1.45}
+
+  .modalBack{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.65)}
+  .modal{width:100%;max-width:560px;border-radius:18px;border:1px solid rgba(255,255,255,.16);
+    background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:var(--shadow);padding:16px}
+  .modalHead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+  .x{width:36px;height:36px;border-radius:12px;border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.06);color:var(--text);font-weight:900;cursor:pointer}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:rgba(0,0,0,.45);
+    border:1px solid rgba(255,255,255,.18);color:#fff;padding:10px 14px;border-radius:999px;
+    font-size:13px;font-weight:900;opacity:0;pointer-events:none;transition:.2s;box-shadow:var(--shadow)}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(-6px)}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+  <section class="card">
+    <div class="head">
+      <h2>Patrol Controls</h2>
+      <div class="hint" id="patrolState">Not on patrol</div>
+    </div>
+    <div class="body">
+      <div class="grid2">
+        <div>
+          <label>Officer username</label>
+          <input id="officerUser" placeholder="e.g. marabo13">
+        </div>
+        <div>
+          <label>DCoJ Enforcement rank</label>
+          <select id="dcojRank">
+            <option value="">-- Select rank --</option>
+            <option>Arbiter</option>
+            <option>Quaestor</option>
+            <option>Praetor</option>
+            <option>Sanctor</option>
+            <option>Ast. Chief Arbiter</option>
+            <option>Chief Arbiter</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="btnRow">
+        <button class="btn start" id="startBtn">🟢 START PATROL</button>
+        <button class="btn end" id="endBtn" disabled>🔴 END PATROL</button>
+      </div>
+
+      <button class="btn ghost" id="resetBtn" style="margin-top:10px;width:100%;">Reset / Clear</button>
+
+      <div class="hint" id="liveInfo"></div>
+      <div class="hint" id="status"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>Generated Log</h2>
+      <div style="display:flex;gap:10px;">
+        <button class="btn ghost" id="generateBtn" style="padding:10px 14px;">Generate</button>
+        <button class="btn ghost" id="copyBtn" style="padding:10px 14px;">Copy</button>
+      </div>
+    </div>
+    <div class="body">
+      <label>Output</label>
+      <textarea id="output" class="output" readonly placeholder="Start & end patrol, then Generate."></textarea>
+      <div class="hint">Auto-sends to Discord on Start/End.</div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Arbiter mentor modal -->
+<div class="modalBack" id="mentorModal">
+  <div class="modal">
+    <div class="modalHead">
+      <b>Arbiter Supervision Required</b>
+      <button class="x" id="closeMentor">✕</button>
+    </div>
+    <div class="hint">Arbiters can only host patrols under a Quaestor mentor.</div>
+    <label>Supervised by: Quaestor</label>
+    <input id="mentorUser" placeholder="Mentor username">
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+      <button class="btn ghost" id="cancelMentor" style="padding:12px 14px;">Cancel</button>
+      <button class="btn start" id="confirmMentor" style="padding:12px 14px;">Confirm & Start</button>
+    </div>
+    <div class="hint" id="mentorHint"></div>
+  </div>
+</div>
+
+<!-- End patrol modal -->
+<div class="modalBack" id="endModal">
+  <div class="modal">
+    <div class="modalHead">
+      <b>End Patrol Details</b>
+      <button class="x" id="closeEnd">✕</button>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label>Number of arrests</label>
+        <input id="arrests" type="number" min="0" step="1" value="0">
+      </div>
+      <div>
+        <label>Attendees (comma separated)</label>
+        <input id="attendeesShort" placeholder="Name1, Name2">
+      </div>
+    </div>
+
+    <label>Attendees (optional list, one per line)</label>
+    <textarea id="attendeesList" placeholder="Name1&#10;Name2&#10;Name3"></textarea>
+
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;">
+      <button class="btn ghost" id="cancelEnd" style="padding:12px 14px;">Cancel</button>
+      <button class="btn end" id="submitEnd" style="padding:12px 14px;">Submit End Patrol</button>
+    </div>
+
+    <div class="hint" id="endHint"></div>
+  </div>
+</div>
+
+<div id="toast">Copied</div>
+
+<script>
+/* ========================
+   CONFIG — SET THESE 2
+   ======================== */
+// 1) Paste your Cloudflare Worker URL here:
+const PROXY_URL = "PASTE_YOUR_WORKER_URL_HERE";
+// 2) Must match the Worker env var CLIENT_KEY:
+const CLIENT_KEY = "dcoj-2026";
+
+/* ======================== */
+const S = {
+  startISO: "dcoj_patrol_startISO",
+  officer: "dcoj_patrol_officer",
+  rank: "dcoj_patrol_rank",
+  mentor: "dcoj_patrol_mentor",
+  arrests: "dcoj_patrol_arrests",
+  attendees: "dcoj_patrol_attendees",
+};
+
+const $ = (id)=>document.getElementById(id);
+const patrolState = $("patrolState");
+const liveInfo = $("liveInfo");
+const status = $("status");
+
+function save(k,v){ localStorage.setItem(k,v); }
+function load(k){ return localStorage.getItem(k); }
+function del(k){ localStorage.removeItem(k); }
+
+function fmtDuration(ms){
+  ms=Math.max(0,ms);
+  const sec=Math.floor(ms/1000);
+  const h=Math.floor(sec/3600);
+  const m=Math.floor((sec%3600)/60);
+  const s=sec%60;
+  if(h) return `${h}h ${m}m ${s}s`;
+  if(m) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+function parseAttendees(shortText, listText){
+  const out=[];
+  if(shortText.trim()){
+    shortText.split(",").map(x=>x.trim()).filter(Boolean).forEach(x=>out.push(x));
+  }
+  if(listText.trim()){
+    listText.split("\n").map(x=>x.trim()).filter(Boolean).forEach(x=>out.push(x));
+  }
+  return [...new Set(out)];
+}
+function showToast(text){
+  const t=$("toast");
+  t.textContent=text;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),1100);
+}
+
+function isOnPatrol(){ return !!load(S.startISO); }
+
+function refreshUI(){
+  const on=isOnPatrol();
+  $("startBtn").disabled=on;
+  $("endBtn").disabled=!on;
+
+  if(on){
+    patrolState.textContent="On patrol";
+    const startISO=load(S.startISO);
+    const dur=fmtDuration(Date.now()-new Date(startISO).getTime());
+    liveInfo.textContent=`Started: ${startISO} • Duration: ${dur}`;
+  }else{
+    patrolState.textContent="Not on patrol";
+    liveInfo.textContent="";
+  }
+}
+
+function openModal(id){ $(id).style.display="flex"; }
+function closeModal(id){ $(id).style.display="none"; }
+
+$("closeMentor").onclick=()=>closeModal("mentorModal");
+$("cancelMentor").onclick=()=>closeModal("mentorModal");
+$("closeEnd").onclick=()=>closeModal("endModal");
+$("cancelEnd").onclick=()=>closeModal("endModal");
+
+/* ===== POST to Worker → Discord ===== */
+async function postEmbed(embed){
+  if(!PROXY_URL || PROXY_URL.includes("PASTE_YOUR_WORKER_URL_HERE")){
+    throw new Error("Missing PROXY_URL");
+  }
+  const res = await fetch(PROXY_URL, {
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "X-KEY": CLIENT_KEY
+    },
+    body: JSON.stringify({ embeds:[embed] })
+  });
+  if(!res.ok){
+    const t = await res.text().catch(()=> "");
+    throw new Error(`Sender error: ${res.status} ${t}`);
+  }
+}
+
+/* ===== Start Patrol ===== */
+async function startPatrol(mentorName){
+  const officer=$("officerUser").value.trim();
+  const rank=$("dcojRank").value;
+
+  if(!officer || !rank){
+    status.textContent="❌ Enter officer username and select rank.";
+    return;
+  }
+  if(rank==="Arbiter" && !mentorName){
+    status.textContent="❌ Arbiter requires Quaestor mentor.";
+    return;
+  }
+
+  const startISO=new Date().toISOString();
+  save(S.startISO,startISO);
+  save(S.officer,officer);
+  save(S.rank,rank);
+  save(S.mentor,mentorName||"");
+  del(S.arrests); del(S.attendees);
+
+  status.textContent="Sending START to Discord...";
+  const fields = [
+    {name:"Officer", value:`**${officer}**`, inline:true},
+    {name:"Rank", value:`**${rank}**`, inline:true},
+  ];
+  if(rank==="Arbiter"){
+    fields.push({name:"Supervised by", value:`**Quaestor ${mentorName}**`, inline:false});
+  }
+  fields.push({name:"Start", value:`\`${startISO}\``, inline:false});
+
+  const embed = {
+    author:{name:"DCoJ Patrol Logger"},
+    title:"🟢 Patrol Started",
+    color:0x2ecc71,
+    fields,
+    timestamp:startISO,
+    footer:{text:"Automated patrol log"}
+  };
+
+  await postEmbed(embed);
+  status.textContent="✅ Patrol started (sent to Discord).";
+  closeModal("mentorModal");
+  refreshUI();
+}
+
+$("startBtn").onclick = async () => {
+  try{
+    const officer=$("officerUser").value.trim();
+    const rank=$("dcojRank").value;
+    if(!officer || !rank){
+      status.textContent="❌ Enter officer username and select rank.";
+      return;
+    }
+    if(rank==="Arbiter"){
+      $("mentorUser").value="";
+      $("mentorHint").textContent="";
+      openModal("mentorModal");
+      return;
+    }
+    await startPatrol("");
+  }catch(e){
+    status.textContent="❌ " + e.message;
+  }
+};
+
+$("confirmMentor").onclick = async () => {
+  try{
+    const mentor=$("mentorUser").value.trim();
+    if(!mentor){
+      $("mentorHint").textContent="❌ Mentor username required.";
+      return;
+    }
+    await startPatrol(mentor);
+  }catch(e){
+    $("mentorHint").textContent="❌ " + e.message;
+  }
+};
+
+/* ===== End Patrol ===== */
+$("endBtn").onclick = () => {
+  if(!isOnPatrol()){
+    status.textContent="❌ Start patrol first.";
+    return;
+  }
+  $("arrests").value="0";
+  $("attendeesShort").value="";
+  $("attendeesList").value="";
+  $("endHint").textContent="";
+  openModal("endModal");
+};
+
+$("submitEnd").onclick = async () => {
+  try{
+    if(!isOnPatrol()){
+      $("endHint").textContent="❌ No patrol started.";
+      return;
+    }
+
+    const arrests = Math.max(0, parseInt($("arrests").value||"0",10) || 0);
+    const attendees = parseAttendees($("attendeesShort").value, $("attendeesList").value);
+
+    save(S.arrests, String(arrests));
+    save(S.attendees, JSON.stringify(attendees));
+
+    const officer = load(S.officer);
+    const rank = load(S.rank);
+    const mentor = load(S.mentor) || "";
+    const startISO = load(S.startISO);
+    const endISO = new Date().toISOString();
+    const duration = fmtDuration(new Date(endISO) - new Date(startISO));
+
+    const attendeesText = attendees.length ? attendees.map(a=>`• ${a}`).join("\n") : "None";
+
+    const fields = [
+      {name:"Officer", value:`**${officer}**`, inline:true},
+      {name:"Rank", value:`**${rank}**`, inline:true},
+    ];
+    if(rank==="Arbiter"){
+      fields.push({name:"Supervised by", value: mentor ? `**Quaestor ${mentor}**` : "**Missing**", inline:false});
+    }
+    fields.push({name:"Start", value:`\`${startISO}\``, inline:false});
+    fields.push({name:"End", value:`\`${endISO}\``, inline:false});
+    fields.push({name:"Duration", value:`**${duration}**`, inline:true});
+    fields.push({name:"Arrests", value:`**${arrests}**`, inline:true});
+
+    // Embed field max is 1024; trim safely:
+    const attValue = attendeesText.length > 1000 ? attendeesText.slice(0,1000) + "\n…" : attendeesText;
+    fields.push({name:"Attendees", value: attValue, inline:false});
+
+    const embed = {
+      author:{name:"DCoJ Patrol Logger"},
+      title:"🔴 Patrol Ended",
+      color:0xe74c3c,
+      fields,
+      timestamp:endISO,
+      footer:{text:"Automated patrol log"}
+    };
+
+    $("endHint").textContent="Sending END to Discord...";
+    await postEmbed(embed);
+
+    closeModal("endModal");
+    status.textContent="✅ Patrol ended (sent to Discord).";
+
+    // End patrol completely:
+    del(S.startISO);
+
+    refreshUI();
+  }catch(e){
+    $("endHint").textContent="❌ " + e.message;
+  }
+};
+
+/* ===== Generate (for your own records / copy) ===== */
+$("generateBtn").onclick = () => {
+  const officer = load(S.officer) || $("officerUser").value.trim();
+  const rank = load(S.rank) || $("dcojRank").value;
+  const mentor = load(S.mentor) || "";
+  const startISO = load(S.startISO) || "(not running)";
+  const arrests = load(S.arrests) || "0";
+  const attendees = JSON.parse(load(S.attendees) || "[]");
+  const attendeesText = attendees.length ? attendees.join(", ") : "None";
+
+  const supervised = (rank === "Arbiter" && mentor) ? `\nSupervised by: Quaestor ${mentor}` : "";
+
+  $("output").value =
+`Patrol Log
+Officer username: ${officer}
+DCoJ rank: ${rank}${supervised}
+
+Start time: ${startISO}
+Arrest count: ${arrests}
+Attendees: ${attendeesText}`;
+};
+
+$("copyBtn").onclick = async () => {
+  const text = $("output").value.trim();
+  if(!text) return;
+  try{ await navigator.clipboard.writeText(text); }
+  catch{ $("output").focus(); $("output").select(); document.execCommand("copy"); }
+  showToast("Copy successful");
+};
+
+$("resetBtn").onclick = () => {
+  Object.values(S).forEach(del);
+  $("officerUser").value="";
+  $("dcojRank").value="";
+  $("output").value="";
+  status.textContent="Cleared.";
+  refreshUI();
+};
+
+refreshUI();
+setInterval(refreshUI, 1000);
+</script>
+</body>
+</html>
